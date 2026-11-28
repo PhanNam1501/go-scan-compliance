@@ -1,0 +1,18 @@
+benchmarks/
+
+# build output
+/go-scan-compliance
+*.exe
+
+# logs from fix-all.sh
+*.log
+
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# local secrets
+.env
+.env.*
