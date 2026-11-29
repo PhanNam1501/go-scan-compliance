@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go-scan-compliance/cmd/genaudit"
 	"go-scan-compliance/cmd/genfix"
 	"go-scan-compliance/cmd/scp"
 	"go-scan-compliance/cmd/ssh"
@@ -19,15 +20,17 @@ var rootCmd = &cobra.Command{
 	Long: `go-scan-compliance groups the compliance tools for our services.
 
 Each command is a separate service:
-  genfix   generate bash remediation scripts from a benchmark XML
-  ssh      run a command on a remote server over ssh
-  scp      copy the generated fix scripts to a remote server
+  genfix    generate bash remediation scripts from a benchmark XML
+  genaudit  generate audit.sh that checks every benchmark rule (PASS/FAIL)
+  ssh       run a command on a remote server over ssh
+  scp       copy the generated scripts to a remote server
 `,
 	SilenceUsage: true,
 }
 
 func init() {
 	rootCmd.AddCommand(genfix.Cmd)
+	rootCmd.AddCommand(genaudit.Cmd)
 	rootCmd.AddCommand(ssh.Cmd)
 	rootCmd.AddCommand(scp.Cmd)
 }
