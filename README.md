@@ -6,6 +6,7 @@ CLI tools to remediate CIS benchmark findings (CIS Ubuntu Linux 22.04 LTS).
 - `genaudit`: parses the audit checks in the benchmark XML into one `audit.sh` that prints PASS/FAIL per rule.
 - `scp`: copies the generated scripts to a server.
 - `ssh`: runs a command on the server (for example `fix-all.sh` or `audit.sh`).
+- `fetch`: downloads files (e.g. `audit.log`) from the server into `reports/`.
 
 ## Requirements
 
@@ -21,6 +22,7 @@ cmd/root.go                    cobra root command, registers the subcommands
 cmd/genfix/genfix.go           genfix subcommand
 cmd/genaudit/genaudit.go       genaudit subcommand
 cmd/scp/send.go                scp subcommand
+cmd/fetch/fetch.go             fetch subcommand (download logs)
 cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
 internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
 internal/workerpool/           generic worker pool on fluid-core-sdk resizablechannel (manual resize only)
@@ -29,6 +31,7 @@ internal/audit/                parses the COMMANDEXECUTE checks into one audit.s
 benchmarks/                    benchmark XML input
 fixes/                         generated fix scripts (output of genfix)
 audits/                        generated audit.sh (output of genaudit)
+reports/                       downloaded logs (output of fetch)
 ```
 
 ## Usage
@@ -118,7 +121,17 @@ If any AUTO script exits non-zero, `fix-all.sh` ends with a `FAILED scripts:` li
 and exits 1, so `ssh` reports an error. The details for each script are in `fix-all.log`.
 A fix script that passes only means it exited 0; use `audit.sh` to confirm the CIS rule is met.
 
-### Connection flags (`ssh` and `scp`)
+### 5. Download the logs
+
+```bash
+go run . fetch                      # /home/ubuntu/audits/audit.log -> reports/
+go run . fetch --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-all.log --dest reports
+```
+
+Each run saves `reports/<host>_<YYYYMMDD-HHMMSS>_<file>`, so the logs from before and after the fix are both kept.
+`fetch` uses the same connection flags as `ssh`; `--src` must be a file readable by the ssh user.
+
+### Connection flags (`ssh`, `scp`, `fetch`)
 
 | Flag | Default | Description |
 |---|---|---|

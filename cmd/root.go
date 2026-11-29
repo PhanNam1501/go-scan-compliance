@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go-scan-compliance/cmd/fetch"
 	"go-scan-compliance/cmd/genaudit"
 	"go-scan-compliance/cmd/genfix"
 	"go-scan-compliance/cmd/scp"
@@ -24,6 +25,7 @@ Each command is a separate service:
   genaudit  generate audit.sh that checks every benchmark rule (PASS/FAIL)
   ssh       run a command on a remote server over ssh
   scp       copy the generated scripts to a remote server
+  fetch     download files (e.g. audit.log) from a remote server
 `,
 	SilenceUsage: true,
 }
@@ -33,6 +35,7 @@ func init() {
 	rootCmd.AddCommand(genaudit.Cmd)
 	rootCmd.AddCommand(ssh.Cmd)
 	rootCmd.AddCommand(scp.Cmd)
+	rootCmd.AddCommand(fetch.Cmd)
 }
 
 // Execute runs the root command. Call it from main().
