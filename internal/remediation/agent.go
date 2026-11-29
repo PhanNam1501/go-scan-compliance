@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"go-scan-compliance/benchmark"
-	"go-scan-compliance/workerpool"
+	"go-scan-compliance/internal/benchmark"
+	"go-scan-compliance/internal/workerpool"
 )
 
 type Status string
@@ -214,7 +214,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG="${LOG:-$DIR/fix-all.log}"
 : > "$LOG"
 pass=0
-fail=0
+failed=()
 
 run() {
 	echo "==> $1"
@@ -222,8 +222,9 @@ run() {
 	if bash "$DIR/$1" >> "$LOG" 2>&1; then
 		pass=$((pass + 1))
 	else
-		fail=$((fail + 1))
-		echo "    FAILED (see $LOG)"
+		rc=$?
+		failed+=("$1 (exit $rc)")
+		echo "    FAILED (exit $rc, see $LOG)"
 	fi
 }
 
@@ -236,13 +237,19 @@ run() {
 		}
 		fmt.Fprintf(&b, "run %q\n", s.FileName)
 	}
-	b.WriteString("\necho \"done: $pass ok, $fail failed\"\n")
+	b.WriteString("\necho \"done: $pass ok, ${#failed[@]} failed\"\n")
 	if len(manual) > 0 {
 		b.WriteString("echo \"not run, needs manual action:\"\n")
 		for _, s := range manual {
 			fmt.Fprintf(&b, "echo %q\n", "  "+s.FileName)
 		}
 	}
+	b.WriteString(`if [ ${#failed[@]} -gt 0 ]; then
+	echo "FAILED scripts:"
+	printf '  %s\n' "${failed[@]}"
+	exit 1
+fi
+`)
 
 	path := filepath.Join(outDir, "fix-all.sh")
 	return path, os.WriteFile(path, []byte(b.String()), 0o755)

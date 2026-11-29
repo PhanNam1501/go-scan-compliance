@@ -15,16 +15,17 @@ CLI tools to remediate CIS benchmark findings (CIS Ubuntu Linux 22.04 LTS).
 ## Project layout
 
 ```
-main.go                 entry point, calls cmd.Execute()
-cmd/root.go             cobra root command, registers the subcommands
-cmd/genfix/genfix.go    genfix subcommand
-cmd/scp/send.go         scp subcommand
-cmd/ssh/ssh.go          ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
-benchmark/              parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
-workerpool/             generic worker pool on fluid-core-sdk resizablechannel (manual resize only)
-remediation/agent.go    AI agent: prompt -> devin -p -> extract bash block -> bash -n -> write script
-benchmarks/             benchmark XML input
-fixes/                  generated scripts (output of genfix)
+main.go                        entry point, calls cmd.Execute()
+cmd/root.go                    cobra root command, registers the subcommands
+cmd/genfix/genfix.go           genfix subcommand
+cmd/scp/send.go                scp subcommand
+cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
+internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
+internal/workerpool/           generic worker pool on fluid-core-sdk resizablechannel (manual resize only)
+internal/remediation/agent.go  AI agent: prompt -> devin -p -> extract bash block -> bash -n -> write script
+internal/audit/                parses the COMMANDEXECUTE checks into one audit.sh (PASS/FAIL per rule)
+benchmarks/                    benchmark XML input
+fixes/                         generated scripts (output of genfix)
 ```
 
 ## Usage
@@ -76,6 +77,10 @@ go run . ssh --command "cat /home/ubuntu/fixes/fix-all.log"
 ```
 
 `ssh` prints the output after the command finishes.
+
+If any AUTO script exits non-zero, `fix-all.sh` ends with a `FAILED scripts:` list (file name and exit code)
+and exits 1, so `ssh` reports an error. The details for each script are in `fix-all.log`.
+A script that passes only means it exited 0; rescan the server to confirm the CIS rule is met.
 
 ### Connection flags (`ssh` and `scp`)
 

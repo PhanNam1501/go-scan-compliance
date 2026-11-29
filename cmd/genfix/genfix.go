@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"go-scan-compliance/benchmark"
-	"go-scan-compliance/remediation"
-	"go-scan-compliance/workerpool"
+	"go-scan-compliance/internal/benchmark"
+	"go-scan-compliance/internal/remediation"
+	"go-scan-compliance/internal/workerpool"
 )
 
 // Cmd is the genfix subcommand; register it on the root command.
