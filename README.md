@@ -3,8 +3,9 @@
 CLI tools to remediate CIS benchmark findings (CIS Ubuntu Linux 22.04 LTS).
 
 - `genfix`: a worker pool of AI agents (Devin CLI) reads the benchmark XML and writes one bash fix script per rule.
+- `genaudit`: parses the audit checks in the benchmark XML into one `audit.sh` that prints PASS/FAIL per rule.
 - `scp`: copies the generated scripts to a server.
-- `ssh`: runs a command on the server (for example `fix-all.sh`).
+- `ssh`: runs a command on the server (for example `fix-all.sh` or `audit.sh`).
 
 ## Requirements
 
@@ -18,6 +19,7 @@ CLI tools to remediate CIS benchmark findings (CIS Ubuntu Linux 22.04 LTS).
 main.go                        entry point, calls cmd.Execute()
 cmd/root.go                    cobra root command, registers the subcommands
 cmd/genfix/genfix.go           genfix subcommand
+cmd/genaudit/genaudit.go       genaudit subcommand
 cmd/scp/send.go                scp subcommand
 cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
 internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
@@ -25,10 +27,13 @@ internal/workerpool/           generic worker pool on fluid-core-sdk resizablech
 internal/remediation/agent.go  AI agent: prompt -> devin -p -> extract bash block -> bash -n -> write script
 internal/audit/                parses the COMMANDEXECUTE checks into one audit.sh (PASS/FAIL per rule)
 benchmarks/                    benchmark XML input
-fixes/                         generated scripts (output of genfix)
+fixes/                         generated fix scripts (output of genfix)
+audits/                        generated audit.sh (output of genaudit)
 ```
 
 ## Usage
+
+Typical flow: audit -> fix -> audit again.
 
 ### 1. Generate fix scripts (run in WSL)
 
@@ -59,28 +64,59 @@ Output:
 
 Re-running the same command skips rules that already have a script, so an interrupted run continues where it stopped.
 
-### 2. Copy the scripts to the server
+### 2. Generate the audit script
+
+```bash
+go run . genaudit --out audits
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--benchmark` | `benchmarks/generated_benchmark.xml` | Input XML |
+| `--out` | `audits` | Output folder; the script is written to `<out>/audit.sh` |
+
+No AI is involved. Each benchmark rule with a SOLUTION is read from the XML:
+
+- `SETTINGS` -> `COMMANDEXECUTE` holds one or more `<cmd>` (the CIS audit script, as `echo <base64> | base64 -d | gzip -dc | bash`)
+  with `EXPECT` (regex, e.g. `.*PASS.*`) and `INVERT`.
+- A command passes when its output matches `EXPECT` (or does not match, when `INVERT` is true).
+- A rule passes when all its commands pass, or at least one when `COMMANDEXECUTEREQUIREONE` is true.
+- Rules without `COMMANDEXECUTE` are listed as `NO AUDIT`.
+
+`audit.sh` prints `PASS <rule>` / `FAIL <rule>` per rule, then the `NO AUDIT` and `FAILED rules` lists,
+and exits 1 if any rule fails. The output of every command goes to `audit.log` next to the script.
+
+### 3. Copy the scripts to the server
 
 ```bash
 # first time only: trust the server host key
 ssh-keyscan -H 10.90.0.113 >> ~/.ssh/known_hosts
 
-go run . ssh --command "mkdir -p /home/ubuntu/fixes"
+go run . ssh --command "mkdir -p /home/ubuntu/fixes /home/ubuntu/audits"
 go run . scp --src fixes --dest /home/ubuntu/fixes
+go run . scp --src audits --dest /home/ubuntu/audits
 ```
 
-### 3. Run the fixes
+### 4. Audit, fix, audit again
 
 ```bash
+# current state of the server
+go run . ssh --command "sudo bash /home/ubuntu/audits/audit.sh"
+
+# apply the fixes
 go run . ssh --command "sudo bash /home/ubuntu/fixes/fix-all.sh"
 go run . ssh --command "cat /home/ubuntu/fixes/fix-all.log"
+
+# confirm
+go run . ssh --command "sudo bash /home/ubuntu/audits/audit.sh"
+go run . ssh --command "cat /home/ubuntu/audits/audit.log"
 ```
 
-`ssh` prints the output after the command finishes.
+`ssh` prints the output after the command finishes, and returns an error when the remote command exits non-zero.
 
 If any AUTO script exits non-zero, `fix-all.sh` ends with a `FAILED scripts:` list (file name and exit code)
 and exits 1, so `ssh` reports an error. The details for each script are in `fix-all.log`.
-A script that passes only means it exited 0; rescan the server to confirm the CIS rule is met.
+A fix script that passes only means it exited 0; use `audit.sh` to confirm the CIS rule is met.
 
 ### Connection flags (`ssh` and `scp`)
 
@@ -106,6 +142,7 @@ In WSL the Windows key is not in `~`, so add `--keyfile /mnt/c/Users/admin/.ssh/
 
 ## Notes
 
-- Scripts are written by an AI model from the benchmark SOLUTION text. `bash -n` only checks syntax, not whether a fix is correct.
+- Fix scripts are written by an AI model from the benchmark SOLUTION text. `bash -n` only checks syntax, not whether a fix is correct.
   Review the scripts and run them on a test VM or a snapshot first.
 - Some CIS rules change sshd or the firewall and can cut the ssh connection; check those scripts before running `fix-all.sh`.
+- `audit.sh` and the fix scripts need root (`sudo`).
