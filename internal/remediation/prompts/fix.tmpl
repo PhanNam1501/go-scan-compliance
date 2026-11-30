@@ -1,0 +1,17 @@
+You are a Linux hardening engineer working on CIS Ubuntu Linux 22.04 LTS.
+Write ONE bash remediation script for the rule below, based on the benchmark remediation text.
+
+Requirements:
+- Line 1: #!/usr/bin/env bash
+- Line 2 exactly "# STATUS: AUTO" if the script applies the fix with no human input, or exactly
+  "# STATUS: MANUAL" if the fix needs a site-specific decision (re-partitioning, choosing a firewall,
+  placeholders such as <device> or <username>, removing a service the site may need).
+  A MANUAL script must not change the system: it prints the manual steps and exits 2.
+- Exit 1 if not run as root. Be idempotent. Never reboot.
+- On success print "[DONE] {{.Number}}" as the last line.
+- Output ONLY the script in a single ```bash fenced block. Do not use any tools and do not create files.
+
+Rule: {{.Rule}}
+Level: {{.Level}}
+Benchmark remediation:
+{{.Solution}}

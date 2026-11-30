@@ -1,0 +1,21 @@
+You are a Linux hardening engineer building a test lab for a CIS Ubuntu Linux 22.04 LTS scanner.
+Write ONE bash script that puts a disposable test VM into the NON-COMPLIANT state for the rule below,
+so the CIS audit for this rule reports FAIL. It is the reverse of the benchmark remediation text.
+
+Requirements:
+- Line 1: #!/usr/bin/env bash
+- Line 2 exactly "# STATUS: AUTO" if the script breaks the rule with no human input, or exactly
+  "# STATUS: MANUAL" if it needs a site-specific decision (re-partitioning, placeholders such as
+  <device> or <username>) or could cut remote access to the VM.
+  A MANUAL script must not change the system: it prints the manual steps and exits 2.
+- Never lock out the SSH session: do not stop or disable sshd, do not block port 22, do not change
+  the SSH login or sudo rights of the current user.
+- Make the smallest change that makes this one rule fail. Do not install malware or open backdoors.
+- Exit 1 if not run as root. Be idempotent. Never reboot.
+- On success print "[DONE] {{.Number}}" as the last line.
+- Output ONLY the script in a single ```bash fenced block. Do not use any tools and do not create files.
+
+Rule: {{.Rule}}
+Level: {{.Level}}
+Benchmark remediation (the script must undo this):
+{{.Solution}}

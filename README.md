@@ -2,7 +2,8 @@
 
 CLI tools to remediate CIS benchmark findings (CIS Ubuntu Linux 22.04 LTS).
 
-- `genfix`: a worker pool of AI agents (Devin CLI) reads the benchmark XML and writes one bash fix script per rule.
+- `genfix`: a worker pool of AI agents (Devin CLI) reads the benchmark XML and writes one bash script per rule
+  (`--mode fix` fixes the rule, `--mode fail` breaks it on a test VM).
 - `genaudit`: parses the audit checks in the benchmark XML into one `audit.sh` that prints PASS/FAIL per rule.
 - `scp`: copies the generated scripts to a server.
 - `ssh`: runs a command on the server (for example `fix-all.sh` or `audit.sh`).
@@ -27,9 +28,11 @@ cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConn
 internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
 internal/workerpool/           generic worker pool on fluid-core-sdk resizablechannel (manual resize only)
 internal/remediation/agent.go  AI agent: prompt -> devin -p -> extract bash block -> bash -n -> write script
+internal/remediation/prompts/  prompt templates, one <mode>.tmpl per genfix --mode (embedded in the binary)
 internal/audit/                parses the COMMANDEXECUTE checks into one audit.sh (PASS/FAIL per rule)
 benchmarks/                    benchmark XML input
-fixes/                         generated fix scripts (output of genfix)
+fixes/                         generated fix scripts (output of genfix --mode fix)
+fails/                         generated scripts that break the rules (output of genfix --mode fail)
 audits/                        generated audit.sh (output of genaudit)
 reports/                       downloaded logs (output of fetch)
 ```
@@ -46,14 +49,19 @@ go run . genfix --agents 2 --out fixes
 
 # try the first 10 rules only
 go run . genfix --limit 10 --out /tmp/genfix-test
+
+# scripts that make the rules FAIL, to test audit.sh / the scanner on a test VM
+go run . genfix --mode fail
 ```
 
 | Flag | Default | Description |
 |---|---|---|
+| `--mode` | `fix` | Prompt mode, the name of a file in `internal/remediation/prompts/` (`fix`, `fail`) |
+| `--prompt-file` | | Use this template instead of the built-in one for `--mode` |
 | `--agents` | `2` | Number of AI agents running in parallel |
 | `--model` | `swe-2-high` | Devin model (free); list with `devin models` |
 | `--benchmark` | `benchmarks/generated_benchmark.xml` | Input XML |
-| `--out` | `fixes` | Output folder |
+| `--out` | `fixes` / `<mode>s` | Output folder (`fixes` for fix, `fails` for fail) |
 | `--limit` | `0` (all) | Only process the first N rules |
 | `--force` | `false` | Regenerate scripts that already exist |
 | `--timeout` | `5m` | Timeout for one devin call |
@@ -66,6 +74,17 @@ Output:
 - `fixes/fix-all.sh`: runs every AUTO script in benchmark order, logs to `fix-all.log`, lists the MANUAL ones.
 
 Re-running the same command skips rules that already have a script, so an interrupted run continues where it stopped.
+
+`--mode fail` gives the same layout in `fails/` with `fail-all.sh` / `fail-all.log`.
+Run it only on a disposable test VM: it undoes the hardening (the prompt tells the agent not to break ssh access).
+
+#### Prompt modes
+
+Each mode is a Go `text/template` file in `internal/remediation/prompts/<mode>.tmpl`.
+It can use `{{.Number}}`, `{{.Rule}}`, `{{.Level}}` and `{{.Solution}}`. To add a mode, add a file
+(e.g. `explain.tmpl`) and run `go run . genfix --mode explain`. To test a prompt without changing the
+built-in ones, use `--prompt-file my.tmpl --out /tmp/test`. An unknown field such as `{{.Foo}}` is reported
+before any devin call.
 
 ### 2. Generate the audit script
 

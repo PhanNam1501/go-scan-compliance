@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,22 +19,30 @@ import (
 // Cmd is the genfix subcommand; register it on the root command.
 var Cmd = &cobra.Command{
 	Use:   "genfix",
-	Short: "Generate bash fix scripts for benchmark rules",
+	Short: "Generate bash scripts (fix, fail, ...) for benchmark rules",
 	Long: `Read remediation text from a benchmark XML and have a pool of AI agents
-(each calling the devin CLI) write one bash fix script per rule.
+(each calling the devin CLI) write one bash script per rule.
 
-Output: -out/<rule>_<title>.sh plus fix-all.sh, which runs every AUTO script
+The prompt comes from --mode, i.e. internal/remediation/prompts/<mode>.tmpl:
+  fix   apply the remediation (default, output in fixes/)
+  fail  break the rule on a test VM so the audit reports FAIL (output in fails/)
+Add a .tmpl file to add a mode, or pass --prompt-file to try a prompt without rebuilding.
+
+Output: --out/<rule>_<title>.sh plus <mode>-all.sh, which runs every AUTO script
 in benchmark order and lists the MANUAL ones that need a human.`,
 	Example: `  go-scan-compliance genfix
-  go-scan-compliance genfix --agents 4 --model swe-2-flash-max
-  go-scan-compliance genfix --benchmark benchmarks/generated_benchmark.xml --out fixes`,
+  go-scan-compliance genfix --mode fail
+  go-scan-compliance genfix --mode fix --prompt-file my-prompt.tmpl --out fixes-test
+  go-scan-compliance genfix --agents 4 --model swe-2-flash-max`,
 	RunE: runGenfix,
 }
 
 func init() {
 	f := Cmd.Flags()
 	f.String("benchmark", "benchmarks/generated_benchmark.xml", "Path to benchmark XML")
-	f.String("out", "fixes", "Output directory for the generated bash scripts")
+	f.String("mode", "fix", "Prompt mode: "+strings.Join(remediation.Modes(), ", "))
+	f.String("prompt-file", "", "Use this prompt template instead of the built-in one for --mode")
+	f.String("out", "", "Output directory (default: fixes for --mode fix, <mode>s otherwise)")
 	f.Int("agents", 2, "Number of AI agents (workers) in the pool")
 	f.String("devin", "devin", "Path to the devin CLI")
 	f.String("model", "swe-2-high", "Model passed to devin --model (free model by default, list with: devin models)")
@@ -47,6 +56,8 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	flags := cmd.Flags()
 	benchPath, _ := flags.GetString("benchmark")
 	outDir, _ := flags.GetString("out")
+	mode, _ := flags.GetString("mode")
+	promptFile, _ := flags.GetString("prompt-file")
 	agents, _ := flags.GetInt("agents")
 	devinBin, _ := flags.GetString("devin")
 	model, _ := flags.GetString("model")
@@ -54,6 +65,17 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	retries, _ := flags.GetInt("retries")
 	force, _ := flags.GetBool("force")
 	limit, _ := flags.GetInt("limit")
+
+	prompt, err := remediation.LoadPrompt(mode, promptFile)
+	if err != nil {
+		return err
+	}
+	if outDir == "" {
+		outDir = mode + "s"
+		if mode == "fix" {
+			outDir = "fixes"
+		}
+	}
 
 	rules, err := benchmark.Load(benchPath)
 	if err != nil {
@@ -65,9 +87,10 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", outDir, err)
 	}
-	log.Printf("loaded %d rules with a solution from %s", len(rules), benchPath)
+	log.Printf("loaded %d rules with a solution from %s, mode %s", len(rules), benchPath, mode)
 
 	agent := remediation.Agent{
+		Prompt:   prompt,
 		OutDir:   outDir,
 		DevinBin: devinBin,
 		Model:    model,
@@ -97,7 +120,7 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	runAll, err := remediation.WriteRunAll(outDir, scripts)
+	runAll, err := remediation.WriteRunAll(outDir, mode, scripts)
 	if err != nil {
 		return err
 	}
@@ -115,6 +138,6 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	if failed > 0 {
 		fmt.Println("re-run the same command to retry the failed rules")
 	}
-	fmt.Printf("run all AUTO fixes: sudo bash %s\n", filepath.ToSlash(runAll))
+	fmt.Printf("run all AUTO scripts: sudo bash %s\n", filepath.ToSlash(runAll))
 	return nil
 }
