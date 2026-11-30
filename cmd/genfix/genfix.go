@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go-scan-compliance/internal/audit"
 	"go-scan-compliance/internal/benchmark"
 	"go-scan-compliance/internal/remediation"
 	"go-scan-compliance/internal/workerpool"
@@ -50,6 +51,27 @@ func init() {
 	f.Int("retries", 1, "Retries when devin output has no script or fails bash -n")
 	f.Bool("force", false, "Regenerate scripts that already exist in --out")
 	f.Int("limit", 0, "Only process the first N rules (0 = all)")
+	f.Bool("only-audited", false, "Only rules that have audit commands (COMMANDEXECUTE), i.e. the ones audit.sh can check")
+}
+
+func keepAudited(benchPath string, rules []benchmark.Rule) ([]benchmark.Rule, error) {
+	checks, err := audit.Load(benchPath)
+	if err != nil {
+		return nil, err
+	}
+	audited := map[string]bool{}
+	for _, c := range checks {
+		if len(c.Commands) > 0 {
+			audited[c.Number] = true
+		}
+	}
+	kept := rules[:0]
+	for _, r := range rules {
+		if audited[r.Number] {
+			kept = append(kept, r)
+		}
+	}
+	return kept, nil
 }
 
 func runGenfix(cmd *cobra.Command, args []string) error {
@@ -65,6 +87,7 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	retries, _ := flags.GetInt("retries")
 	force, _ := flags.GetBool("force")
 	limit, _ := flags.GetInt("limit")
+	onlyAudited, _ := flags.GetBool("only-audited")
 
 	prompt, err := remediation.LoadPrompt(mode, promptFile)
 	if err != nil {
@@ -80,6 +103,11 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	rules, err := benchmark.Load(benchPath)
 	if err != nil {
 		return err
+	}
+	if onlyAudited {
+		if rules, err = keepAudited(benchPath, rules); err != nil {
+			return err
+		}
 	}
 	if limit > 0 && limit < len(rules) {
 		rules = rules[:limit]

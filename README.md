@@ -63,6 +63,7 @@ go run . genfix --mode fail
 | `--benchmark` | `benchmarks/generated_benchmark.xml` | Input XML |
 | `--out` | `fixes` / `<mode>s` | Output folder (`fixes` for fix, `fails` for fail) |
 | `--limit` | `0` (all) | Only process the first N rules |
+| `--only-audited` | `false` | Only rules with audit commands (198 of 300), so every script can be checked by `audit.sh` |
 | `--force` | `false` | Regenerate scripts that already exist |
 | `--timeout` | `5m` | Timeout for one devin call |
 | `--retries` | `1` | Retries when devin returns no script or `bash -n` fails |
