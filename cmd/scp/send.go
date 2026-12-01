@@ -17,7 +17,7 @@ import (
 var Cmd = &cobra.Command{
 	Use:     "scp",
 	Short:   "Copy the generated fix scripts to a remote server",
-	Example: `  go-scan-compliance scp --host 10.90.0.113 --src fixes --dest /home/ubuntu/fixes`,
+	Example: `  go-scan-compliance scp --host <server-ip> --src fixes --dest /home/ubuntu/fixes`,
 	RunE:    send,
 }
 
@@ -32,11 +32,11 @@ func send(cmd *cobra.Command, args []string) error {
 	src, _ := cmd.Flags().GetString("src")
 	dest, _ := cmd.Flags().GetString("dest")
 
-	entries, err := os.ReadDir(src)
+	conn, err := sshcmd.ConnFromFlags(cmd)
 	if err != nil {
 		return err
 	}
-	conn, err := sshcmd.ConnFromFlags(cmd)
+	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err
 	}

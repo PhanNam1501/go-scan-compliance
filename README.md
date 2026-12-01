@@ -115,24 +115,24 @@ and exits 1 if any rule fails. The output of every command goes to `audit.log` n
 # first time only: trust the server host key
 ssh-keyscan -H 10.210.1.53 >> ~/.ssh/known_hosts
 
-go run . ssh --command "mkdir -p /home/ubuntu/fixes /home/ubuntu/audits"
-go run . scp --src fixes --dest /home/ubuntu/fixes
-go run . scp --src audits --dest /home/ubuntu/audits
+go run . ssh --host 10.210.1.53 --command "mkdir -p /home/ubuntu/fixes /home/ubuntu/audits"
+go run . scp --host 10.210.1.53 --src fixes --dest /home/ubuntu/fixes
+go run . scp --host 10.210.1.53 --src audits --dest /home/ubuntu/audits
 ```
 
 ### 4. Audit, fix, audit again
 
 ```bash
 # current state of the server
-go run . ssh --command "sudo bash /home/ubuntu/audits/audit.sh"
+go run . ssh --host 10.210.1.53 --command "sudo bash /home/ubuntu/audits/audit.sh"
 
 # apply the fixes
-go run . ssh --command "sudo bash /home/ubuntu/fixes/fix-all.sh"
-go run . ssh --command "cat /home/ubuntu/fixes/fix-all.log"
+go run . ssh --host 10.210.1.53 --command "sudo bash /home/ubuntu/fixes/fix-all.sh"
+go run . ssh --host 10.210.1.53 --command "cat /home/ubuntu/fixes/fix-all.log"
 
 # confirm
-go run . ssh --command "sudo bash /home/ubuntu/audits/audit.sh"
-go run . ssh --command "cat /home/ubuntu/audits/audit.log"
+go run . ssh --host 10.210.1.53 --command "sudo bash /home/ubuntu/audits/audit.sh"
+go run . ssh --host 10.210.1.53 --command "cat /home/ubuntu/audits/audit.log"
 ```
 
 `ssh` prints the output after the command finishes, and returns an error when the remote command exits non-zero.
@@ -144,8 +144,8 @@ A fix script that passes only means it exited 0; use `audit.sh` to confirm the C
 ### 5. Download the logs
 
 ```bash
-go run . fetch                      # /home/ubuntu/audits/audit.log -> reports/
-go run . fetch --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-all.log --dest reports
+go run . fetch --host 10.210.1.53   # /home/ubuntu/audits/audit.log -> reports/
+go run . fetch --host 10.210.1.53 --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-all.log --dest reports
 ```
 
 Each run saves `reports/<host>_<YYYYMMDD-HHMMSS>_<file>`, so the logs from before and after the fix are both kept.
@@ -205,7 +205,7 @@ go run . fetch --host 10.210.1.53 --src /home/ubuntu/audits/audit-before.log --s
 
 | Flag | Default | Description |
 |---|---|---|
-| `--host` | `10.90.0.113` | Server host or IP |
+| `--host` | required | Server host or IP |
 | `--port` | `22` | SSH port |
 | `--user` | `ubuntu` | SSH user |
 | `--keyfile` | `~/.ssh/id_ed25519` | Private key (no passphrase) |

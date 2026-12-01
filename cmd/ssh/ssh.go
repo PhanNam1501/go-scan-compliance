@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,8 +19,8 @@ import (
 var Cmd = &cobra.Command{
 	Use:   "ssh",
 	Short: "Run a command on a remote server over ssh",
-	Example: `  go-scan-compliance ssh --host 10.90.0.113
-  go-scan-compliance ssh --host 10.90.0.113 --command "uname -a"`,
+	Example: `  go-scan-compliance ssh --host <server-ip>
+  go-scan-compliance ssh --host <server-ip> --command "uname -a"`,
 	RunE: run,
 }
 
@@ -32,7 +33,7 @@ func init() {
 func AddConnFlags(cmd *cobra.Command) {
 	home, _ := os.UserHomeDir()
 	f := cmd.Flags()
-	f.String("host", "10.90.0.113", "Server host name or IP")
+	f.String("host", "", "Server host name or IP (required)")
 	f.Int("port", 22, "SSH port")
 	f.String("user", "ubuntu", "SSH user")
 	f.String("keyfile", filepath.Join(home, ".ssh", "id_ed25519"), "Private key for ssh")
@@ -50,6 +51,10 @@ type Conn struct {
 func ConnFromFlags(cmd *cobra.Command) (*Conn, error) {
 	f := cmd.Flags()
 	host, _ := f.GetString("host")
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return nil, fmt.Errorf("--host is required")
+	}
 	port, _ := f.GetInt("port")
 	user, _ := f.GetString("user")
 	keyFile, _ := f.GetString("keyfile")

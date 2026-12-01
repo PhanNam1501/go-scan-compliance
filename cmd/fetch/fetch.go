@@ -19,8 +19,8 @@ import (
 var Cmd = &cobra.Command{
 	Use:   "fetch",
 	Short: "Download files (e.g. audit.log, fix-all.log) from a remote server",
-	Example: `  go-scan-compliance fetch --host 10.90.0.113
-  go-scan-compliance fetch --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-all.log --dest reports`,
+	Example: `  go-scan-compliance fetch --host <server-ip>
+  go-scan-compliance fetch --host <server-ip> --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-all.log --dest reports`,
 	RunE: fetch,
 }
 
