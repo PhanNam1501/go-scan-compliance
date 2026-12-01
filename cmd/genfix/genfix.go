@@ -74,6 +74,28 @@ func keepAudited(benchPath string, rules []benchmark.Rule) ([]benchmark.Rule, er
 	return kept, nil
 }
 
+func validateUniqueRuleNumbers(rules []benchmark.Rule) error {
+	seen := make(map[string]bool, len(rules))
+	duplicates := map[string]bool{}
+	for _, rule := range rules {
+		if seen[rule.Number] {
+			duplicates[rule.Number] = true
+			continue
+		}
+		seen[rule.Number] = true
+	}
+	if len(duplicates) == 0 {
+		return nil
+	}
+
+	list := make([]string, 0, len(duplicates))
+	for number := range duplicates {
+		list = append(list, number)
+	}
+	sort.Strings(list)
+	return fmt.Errorf("duplicate rule numbers in benchmark: %s", strings.Join(list, ", "))
+}
+
 func runGenfix(cmd *cobra.Command, args []string) error {
 	flags := cmd.Flags()
 	benchPath, _ := flags.GetString("benchmark")
@@ -112,6 +134,12 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	if limit > 0 && limit < len(rules) {
 		rules = rules[:limit]
 	}
+	if len(rules) == 0 {
+		return fmt.Errorf("no rules selected")
+	}
+	if err := validateUniqueRuleNumbers(rules); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", outDir, err)
 	}
@@ -132,13 +160,20 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	scripts := make([]remediation.Script, 0, len(results))
 	byStatus := map[remediation.Status]int{}
 	byAgent := map[int]int{}
+	seen := make(map[string]bool, len(results))
+	failedRules := []string{}
+
 	existing, failed := 0, 0
 	for _, r := range results {
+		seen[r.Job.Number] = true
+
 		if r.Err != nil {
 			failed++
+			failedRules = append(failedRules, r.Job.Number)
 			log.Printf("FAILED %s (agent-%d): %v", r.Job.Number, r.WorkerID, r.Err)
 			continue
 		}
+
 		scripts = append(scripts, r.Value)
 		byStatus[r.Value.Status]++
 		if r.Value.Existing {
@@ -148,13 +183,46 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	missingRules := []string{}
+	for _, rule := range rules {
+		if !seen[rule.Number] {
+			missingRules = append(missingRules, rule.Number)
+		}
+	}
+
+	printSummary(scripts, outDir, byStatus, byAgent, existing, failed)
+
+	if len(missingRules) > 0 {
+		log.Printf("missing results for %d rules: %s", len(missingRules), strings.Join(missingRules, ", "))
+	}
+	if len(failedRules) > 0 {
+		log.Printf("failed rules: %s", strings.Join(failedRules, ", "))
+	}
+
+	if err := cmd.Context().Err(); err != nil {
+		return fmt.Errorf("generation interrupted; %s-all.sh not updated: %w", mode, err)
+	}
+
+	if len(missingRules) > 0 || failed > 0 {
+		return fmt.Errorf(
+			"generation incomplete: %d missing, %d failed; %s-all.sh not updated",
+			len(missingRules), failed, mode,
+		)
+	}
+
 	runAll, err := remediation.WriteRunAll(outDir, mode, scripts)
 	if err != nil {
 		return err
 	}
 
+	fmt.Printf("run all AUTO scripts: sudo bash %s\n", filepath.ToSlash(runAll))
+	return nil
+}
+
+func printSummary(scripts []remediation.Script, outDir string, byStatus map[remediation.Status]int, byAgent map[int]int, existing, failed int) {
 	fmt.Printf("\n%d scripts in %s (AUTO %d, MANUAL %d, already existed %d, failed %d)\n",
 		len(scripts), outDir, byStatus[remediation.Auto], byStatus[remediation.Manual], existing, failed)
+
 	ids := make([]int, 0, len(byAgent))
 	for id := range byAgent {
 		ids = append(ids, id)
@@ -163,9 +231,8 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	for _, id := range ids {
 		fmt.Printf("agent-%d generated %d scripts\n", id, byAgent[id])
 	}
+
 	if failed > 0 {
 		fmt.Println("re-run the same command to retry the failed rules")
 	}
-	fmt.Printf("run all AUTO scripts: sudo bash %s\n", filepath.ToSlash(runAll))
-	return nil
 }
