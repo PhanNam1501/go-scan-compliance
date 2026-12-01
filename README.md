@@ -113,7 +113,7 @@ and exits 1 if any rule fails. The output of every command goes to `audit.log` n
 
 ```bash
 # first time only: trust the server host key
-ssh-keyscan -H 10.90.0.113 >> ~/.ssh/known_hosts
+ssh-keyscan -H 10.210.1.53 >> ~/.ssh/known_hosts
 
 go run . ssh --command "mkdir -p /home/ubuntu/fixes /home/ubuntu/audits"
 go run . scp --src fixes --dest /home/ubuntu/fixes
@@ -150,6 +150,56 @@ go run . fetch --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fixes/fix-
 
 Each run saves `reports/<host>_<YYYYMMDD-HHMMSS>_<file>`, so the logs from before and after the fix are both kept.
 `fetch` uses the same connection flags as `ssh`; `--src` must be a file readable by the ssh user.
+
+### 6. Test the audit with fail scripts (test VM only)
+
+Full flow: generate scripts that break the rules, run them, and check that `audit.sh` now reports FAIL.
+Example host `10.210.1.53`; take a snapshot of the VM first so you can revert.
+
+```bash
+# ===== In WSL (needs devin) =====
+cd /mnt/d/vrteam/go-scan-compliance
+export PATH=$PATH:$HOME/.local/bin:/usr/local/go/bin
+
+# 1. Generate fail scripts for the 198 rules that audit.sh can check
+#    (existing scripts are skipped; delete a script, or use --force, to regenerate it)
+go run . genfix --mode fail --only-audited --agents 4
+
+# 2. Generate audit.sh
+go run . genaudit --out audits
+
+# ===== In PowerShell or WSL =====
+# 3. Check ssh access
+go run . ssh --host 10.210.1.53
+
+# 4. Copy fails + audits to the VM
+go run . ssh --host 10.210.1.53 --command "mkdir -p /home/ubuntu/fails /home/ubuntu/audits"
+go run . scp --host 10.210.1.53 --src fails  --dest /home/ubuntu/fails
+go run . scp --host 10.210.1.53 --src audits --dest /home/ubuntu/audits
+
+# 5. Baseline audit, saved to audit-before.log
+go run . ssh --host 10.210.1.53 --command "sudo LOG=/home/ubuntu/audits/audit-before.log bash /home/ubuntu/audits/audit.sh"
+
+# 6. Break the rules (follow progress from another terminal with the tail command)
+go run . ssh --host 10.210.1.53 --command "sudo bash /home/ubuntu/fails/fail-all.sh"
+go run . ssh --host 10.210.1.53 --command "tail -f /home/ubuntu/fails/fail-all.log"
+
+# 7. Audit again: rules that passed in step 5 should now fail
+go run . ssh --host 10.210.1.53 --command "sudo bash /home/ubuntu/audits/audit.sh"
+
+# 8. Download the logs to reports/
+go run . fetch --host 10.210.1.53 --src /home/ubuntu/audits/audit-before.log --src /home/ubuntu/audits/audit.log --src /home/ubuntu/fails/fail-all.log
+```
+
+- Steps 5 and 7 end with `exit status 1` when any rule fails; this is expected.
+- In WSL, add `--keyfile /mnt/c/Users/admin/.ssh/id_ed25519` to `ssh`, `scp` and `fetch`.
+- If step 3 fails with `unable to authenticate`, stop and fix the VM first.
+- Review the scripts before step 6. A fail script that makes a home directory group/world-writable
+  (e.g. `chmod o+w /home/ubuntu`) makes sshd (`StrictModes yes`) reject every key. Fix it from the VM console
+  with `sudo chmod 755 /home/ubuntu`, or revert the snapshot. `fail.tmpl` now tells the agent to break a
+  dedicated test user/file instead of existing users, their homes, `~/.ssh` or the sshd/PAM/sudo login settings.
+- `fail.tmpl` also forbids `umount`, editing `/etc/fstab` and masking mount units: "separate partition" rules
+  are MANUAL, and mount option rules (nodev/nosuid/noexec) only use a live `mount -o remount`, undone by a reboot.
 
 ### Connection flags (`ssh`, `scp`, `fetch`)
 

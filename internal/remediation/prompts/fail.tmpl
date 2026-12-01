@@ -10,6 +10,18 @@ Requirements:
   A MANUAL script must not change the system: it prints the manual steps and exits 2.
 - Never lock out the SSH session: do not stop or disable sshd, do not block port 22, do not change
   the SSH login or sudo rights of the current user.
+- Never modify existing user accounts (passwords, shells, lock state, UID/GID, groups), their home
+  directories, ~/.ssh or authorized_keys: sshd StrictModes rejects keys if a home is group/world-writable.
+  If the rule needs a bad user, home directory or file, create a dedicated test user or file
+  (for example cis_test_<rule>) and break that one instead.
+- Do not change how sshd authenticates (UsePAM, PubkeyAuthentication, AuthorizedKeysFile, StrictModes,
+  AuthenticationMethods) and do not change PAM or sudoers in a way that can block login or sudo.
+  If the rule can only fail that way, mark it MANUAL.
+- Never unmount filesystems, never edit /etc/fstab and never mask or stop mount units.
+  "Separate partition exists" rules (/tmp, /dev/shm, /home, /var, /var/tmp, /var/log, ...) are always MANUAL.
+  For mount option rules (nodev, nosuid, noexec) only use "mount -o remount,<opposite option> <mountpoint>"
+  on the live system (it reverts on reboot); if the mount point is not a separate mount, print that the rule
+  already fails and exit 0.
 - Make the smallest change that makes this one rule fail. Do not install malware or open backdoors.
 - Exit 1 if not run as root. Be idempotent. Never reboot.
 - On success print "[DONE] {{.Number}}" as the last line.
