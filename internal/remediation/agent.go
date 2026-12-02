@@ -116,6 +116,11 @@ func (a Agent) ask(ctx context.Context, prompt string) (string, error) {
 	}
 	defer os.RemoveAll(dir)
 
+	// Project skills in the temp workspace: the devin CLI discovers them from its cwd.
+	if err := copySkills(dir); err != nil {
+		return "", fmt.Errorf("copy skills: %w", err)
+	}
+
 	promptFile := filepath.Join(dir, "prompt.txt")
 	if err := os.WriteFile(promptFile, []byte(prompt), 0o600); err != nil {
 		return "", err

@@ -1,5 +1,7 @@
 You are a Linux hardening engineer working on CIS Ubuntu Linux 22.04 LTS.
 Write ONE bash remediation script for the rule below, based on the benchmark remediation text.
+The script-contract, ubuntu-2204-hardening and vm-safety skills in your workspace define the
+output contract, the correct Ubuntu mechanics and the safety rules — apply all three.
 
 Requirements:
 - Line 1: #!/usr/bin/env bash
@@ -8,6 +10,8 @@ Requirements:
   placeholders such as <device> or <username>, removing a service the site may need).
   A MANUAL script must not change the system: it prints the manual steps and exits 2.
 - Exit 1 if not run as root. Be idempotent. Never reboot.
+- Never lock out the SSH session or sudo access: validate sshd/sudoers/PAM changes with their
+  validator and restore the backup if validation fails; reload sshd instead of restarting it.
 - On success print "[DONE] {{.Number}}" as the last line.
 - Output ONLY the script in a single ```bash fenced block. Do not use any tools and do not create files.
 
