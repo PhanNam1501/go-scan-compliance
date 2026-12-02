@@ -30,7 +30,12 @@ The prompt comes from --mode, i.e. internal/remediation/prompts/<mode>.tmpl:
 Add a .tmpl file to add a mode, or pass --prompt-file to try a prompt without rebuilding.
 
 Output: --out/<rule>_<title>.sh plus <mode>-all.sh, which runs every AUTO script
-in benchmark order and lists the MANUAL ones that need a human.`,
+in benchmark order and lists the MANUAL ones that need a human.
+
+While generation is running you can scale the agent pool from the terminal:
+  workers +3   add 3 agents
+  workers -2   remove 2 agents (they stop after their current job)
+  workers      show the current number of agents`,
 	Example: `  go-scan-compliance genfix
   go-scan-compliance genfix --mode fail
   go-scan-compliance genfix --mode fix --prompt-file my-prompt.tmpl --out fixes-test
@@ -154,7 +159,26 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 		Retries:  retries,
 		Force:    force,
 	}
-	results := workerpool.Run[benchmark.Rule, remediation.Script](cmd.Context(), agents, rules, agent)
+	engine := workerpool.NewEngine[benchmark.Rule, remediation.Script](cmd.Context(), agents, agent)
+	fmt.Println(`type "workers +N" or "workers -N" while generating to scale the agent pool`)
+	go watchWorkerCommands(os.Stdin, engine.Controller())
+
+	results := make([]workerpool.Result[benchmark.Rule, remediation.Script], 0, len(rules))
+	collected := make(chan struct{})
+	go func() {
+		defer close(collected)
+		for r := range engine.Results() {
+			results = append(results, r)
+		}
+	}()
+
+	for _, rule := range rules {
+		if !engine.Consume(rule) {
+			break
+		}
+	}
+	engine.Close()
+	<-collected
 	sort.Slice(results, func(i, j int) bool { return results[i].Job.Order < results[j].Job.Order })
 
 	scripts := make([]remediation.Script, 0, len(results))
