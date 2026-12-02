@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -18,6 +19,8 @@ type Rule struct {
 	Level    string
 	Solution string
 }
+
+var ruleNumberRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 
 type itemList struct {
 	Items []item `xml:"ITEM"`
@@ -53,6 +56,9 @@ func Load(path string) ([]Rule, error) {
 		}
 		name := strings.TrimSpace(it.Name)
 		number, title, _ := strings.Cut(name, " ")
+		if !ruleNumberRe.MatchString(number) {
+			return nil, fmt.Errorf("rule %q has invalid number %q", name, number)
+		}
 		rules = append(rules, Rule{
 			Order:    i,
 			XID:      strings.TrimSpace(it.XID),
