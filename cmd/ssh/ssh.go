@@ -112,11 +112,21 @@ func run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("open session: %w", err)
 	}
-	defer session.Close()
+	session.Stdout = os.Stdout
+	session.Stderr = os.Stderr
+ 
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-cmd.Context().Done():
+			_ = session.Close()
+			_ = client.Close()
+		case <-done:
+		}
+	}()
+	defer close(done)
 
-	output, err := session.CombinedOutput(command)
-	fmt.Print(string(output))
-	if err != nil {
+	if err := session.Run(command); err != nil {
 		return fmt.Errorf("run %q: %w", command, err)
 	}
 	return nil
