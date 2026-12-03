@@ -22,10 +22,14 @@ main.go                        entry point, calls cmd.Execute()
 cmd/root.go                    cobra root command, registers the subcommands
 cmd/genfix/genfix.go           genfix subcommand
 cmd/genaudit/genaudit.go       genaudit subcommand
+cmd/plan/plan.go               plan subcommand (AUTO/MANUAL/SKIP per rule)
 cmd/scp/send.go                scp subcommand
 cmd/fetch/fetch.go             fetch subcommand (download logs)
 cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
-internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION)
+internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION);
+                               tree.go parses the full PARENT/XID hierarchy including section headers
+internal/decide/               conflict resolution: benchmark tree + conflicts.yml + policy.yml + facts
+                               -> per-rule AUTO/MANUAL/SKIP decision with a reason
 internal/workerpool/           generic worker pool on fluid-core-sdk resizablechannel,
                                with runtime scaling (Engine + Controller interface)
 internal/remediation/agent.go  AI agent: prompt -> devin -p -> extract bash block -> bash -n -> write script
@@ -33,10 +37,13 @@ internal/remediation/prompts/  prompt templates, one <mode>.tmpl per genfix --mo
 internal/remediation/skills/   agent skills copied into each devin workspace (embedded in the binary)
 internal/audit/                parses the COMMANDEXECUTE checks into one audit.sh (PASS/FAIL per rule)
 benchmarks/                    benchmark XML input
+benchmarks/common/             conflicts.yml + policy.yml shared across benchmarks
+benchmarks/<name>/             per-benchmark conflicts.yml + policy.yml (override common)
 fixes/                         generated fix scripts (output of genfix --mode fix)
 fails/                         generated scripts that break the rules (output of genfix --mode fail)
 audits/                        generated audit.sh (output of genaudit)
 reports/                       downloaded logs (output of fetch)
+plan/                          remediation plan (output of plan)
 ```
 
 ## Usage
@@ -140,7 +147,30 @@ No AI is involved. Each benchmark rule with a SOLUTION is read from the XML:
 `audit.sh` prints `PASS <rule>` / `FAIL <rule>` per rule, then the `NO AUDIT` and `FAILED rules` lists,
 and exits 1 if any rule fails. The output of every command goes to `audit.log` next to the script.
 
-### 3. Copy the scripts to the server
+### 3. Build the remediation plan
+
+```bash
+go run . plan
+go run . plan --facts facts.json   # once a probe file exists
+```
+
+`plan` decides per rule whether it runs (AUTO), is skipped because a conflicting
+alternative was chosen (SKIP), or needs a human (MANUAL), and writes `plan/plan.md`
+(review) + `plan/plan.json` (machine-readable). It changes nothing on any server.
+
+Inputs, in priority order:
+
+1. `--facts file.json`: what the server actually runs, e.g. `{"firewall.active_backend": "nftables"}`
+   flips the plan to the nftables branch; `"conflict"` (several backends active) forces MANUAL.
+2. `benchmarks/<name>/policy.yml` (`--config`, default `benchmarks/ubuntu_22.04`):
+   site preferences, overriding `benchmarks/common/policy.yml` per key.
+3. `benchmarks/<name>/conflicts.yml`: which benchmark branches exclude each other
+   (4.1 ufw vs 4.2 nftables vs 4.3 iptables), the deciding fact key and the default.
+
+Scripts' own `# STATUS:` line is read from `--fixes` (default `fixes`): MANUAL scripts
+and rules without a script stay MANUAL even on the winning branch.
+
+### 4. Copy the scripts to the server
 
 ```bash
 # first time only: trust the server host key
@@ -151,7 +181,7 @@ go run . scp --host 10.210.1.53 --src fixes --dest /home/ubuntu/fixes
 go run . scp --host 10.210.1.53 --src audits --dest /home/ubuntu/audits
 ```
 
-### 4. Audit, fix, audit again
+### 5. Audit, fix, audit again
 
 ```bash
 # current state of the server
@@ -172,7 +202,7 @@ If any AUTO script exits non-zero, `fix-all.sh` ends with a `FAILED scripts:` li
 and exits 1, so `ssh` reports an error. The details for each script are in `fix-all.log`.
 A fix script that passes only means it exited 0; use `audit.sh` to confirm the CIS rule is met.
 
-### 5. Download the logs
+### 6. Download the logs
 
 ```bash
 go run . fetch --host 10.210.1.53   # /home/ubuntu/audits/audit.log -> reports/
@@ -182,7 +212,7 @@ go run . fetch --host 10.210.1.53 --src /home/ubuntu/audits/audit.log --src /hom
 Each run saves `reports/<host>_<YYYYMMDD-HHMMSS>_<file>`, so the logs from before and after the fix are both kept.
 `fetch` uses the same connection flags as `ssh`; `--src` must be a file readable by the ssh user.
 
-### 6. Test the audit with fail scripts (test VM only)
+### 7. Test the audit with fail scripts (test VM only)
 
 Full flow: generate scripts that break the rules, run them, and check that `audit.sh` now reports FAIL.
 Example host `10.210.1.53`; take a snapshot of the VM first so you can revert.

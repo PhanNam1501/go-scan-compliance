@@ -1,0 +1,5 @@
+# Site/business choices for the CIS Ubuntu 22.04 benchmark, overriding
+# benchmarks/common/policy.yml per key. These override the defaults in
+# conflicts.yml but never override what a server actually runs (facts win).
+branch_preferences:
+  firewall-backend: ufw

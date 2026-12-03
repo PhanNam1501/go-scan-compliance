@@ -11,6 +11,7 @@ import (
 	"go-scan-compliance/cmd/fetch"
 	"go-scan-compliance/cmd/genaudit"
 	"go-scan-compliance/cmd/genfix"
+	"go-scan-compliance/cmd/plan"
 	"go-scan-compliance/cmd/scp"
 	"go-scan-compliance/cmd/ssh"
 )
@@ -33,6 +34,7 @@ Each command is a separate service:
 func init() {
 	rootCmd.AddCommand(genfix.Cmd)
 	rootCmd.AddCommand(genaudit.Cmd)
+	rootCmd.AddCommand(plan.Cmd)
 	rootCmd.AddCommand(ssh.Cmd)
 	rootCmd.AddCommand(scp.Cmd)
 	rootCmd.AddCommand(fetch.Cmd)

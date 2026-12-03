@@ -1,0 +1,20 @@
+# Mutually exclusive benchmark branches, written by hand from the CIS
+# benchmark structure. The plan command resolves each group to exactly one
+# branch and skips the rules of the losing branches.
+#
+# branch id    = section number in the benchmark tree
+# branch label = implementation name, matched against fact values
+conflict_groups:
+  - name: firewall-backend
+    branches:
+      - id: "4.1"
+        label: ufw
+      - id: "4.2"
+        label: nftables
+      - id: "4.3"
+        label: iptables
+    # fact key a server probe fills with the active backend: ufw / nftables /
+    # iptables / none / conflict (several active at once, forces MANUAL)
+    fact: firewall.active_backend
+    # used when the server has no firewall yet and policy.yml has no preference
+    default: ufw

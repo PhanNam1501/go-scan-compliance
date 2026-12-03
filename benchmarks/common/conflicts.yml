@@ -1,0 +1,7 @@
+# Conflict groups shared across ALL benchmarks. Most conflict groups are
+# benchmark-specific and live in benchmarks/<name>/conflicts.yml; put a group
+# here only when several benchmarks share the exact same structure.
+#
+# A group in benchmarks/<name>/conflicts.yml with the same name overrides the
+# one here entirely.
+conflict_groups: []

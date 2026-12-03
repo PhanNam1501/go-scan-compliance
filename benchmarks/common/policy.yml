@@ -1,0 +1,13 @@
+# Site/business choices shared across all benchmarks. The per-benchmark
+# policy in benchmarks/<name>/policy.yml overrides keys set here.
+#
+# branch_preferences values never override what a server actually runs;
+# facts from the probe always win.
+
+# Reserved for later phases: the ports the business needs open, checked when
+# planning firewall rules (CIS 4.x.6 rules for open ports). This is business
+# knowledge, not benchmark knowledge, which is why it lives in the shared file.
+required_open_ports:
+  - port: 22
+    proto: tcp
+    reason: admin access
