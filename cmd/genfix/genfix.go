@@ -57,6 +57,7 @@ func init() {
 	f.Bool("force", false, "Regenerate scripts that already exist in --out")
 	f.Int("limit", 0, "Only process the first N rules (0 = all)")
 	f.Bool("only-audited", false, "Only rules that have audit commands (COMMANDEXECUTE), i.e. the ones audit.sh can check")
+	f.Bool("allow-incomplete", false, "Write <mode>-all.sh even when some rules failed or are missing (they are skipped in the run-all script)")
 }
 
 func keepAudited(benchPath string, rules []benchmark.Rule) ([]benchmark.Rule, error) {
@@ -115,6 +116,7 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	force, _ := flags.GetBool("force")
 	limit, _ := flags.GetInt("limit")
 	onlyAudited, _ := flags.GetBool("only-audited")
+	allowIncomplete, _ := flags.GetBool("allow-incomplete")
 
 	prompt, err := remediation.LoadPrompt(mode, promptFile)
 	if err != nil {
@@ -228,10 +230,14 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 	}
 
 	if len(missingRules) > 0 || failed > 0 {
-		return fmt.Errorf(
-			"generation incomplete: %d missing, %d failed; %s-all.sh not updated",
-			len(missingRules), failed, mode,
-		)
+		if !allowIncomplete {
+			return fmt.Errorf(
+				"generation incomplete: %d missing, %d failed; %s-all.sh not updated (use --allow-incomplete to skip failed rules)",
+				len(missingRules), failed, mode,
+			)
+		}
+		log.Printf("WARNING: writing incomplete %s-all.sh; %d rules are not covered: %s",
+			mode, len(missingRules)+len(failedRules), strings.Join(append(missingRules, failedRules...), ", "))
 	}
 
 	runAll, err := remediation.WriteRunAll(outDir, mode, scripts)
