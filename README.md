@@ -26,7 +26,7 @@ cmd/plan/plan.go               plan subcommand (AUTO/MANUAL/SKIP per rule)
 cmd/scp/send.go                scp subcommand
 cmd/fetch/fetch.go             fetch subcommand (download logs)
 cmd/ssh/ssh.go                 ssh subcommand + shared connection flags (AddConnFlags, ConnFromFlags)
-internal/benchmark/            parses benchmarks/generated_benchmark.xml into rules (items with a SOLUTION);
+internal/benchmark/            parses benchmarks/<name>/benchmark.xml into rules (items with a SOLUTION);
                                tree.go parses the full PARENT/XID hierarchy including section headers
 internal/decide/               conflict resolution: benchmark tree + conflicts.yml + policy.yml + facts
                                -> per-rule AUTO/MANUAL/SKIP decision with a reason
@@ -36,12 +36,13 @@ internal/remediation/agent.go  AI agent: prompt -> devin -p -> extract bash bloc
 internal/remediation/prompts/  prompt templates, one <mode>.tmpl per genfix --mode (embedded in the binary)
 internal/remediation/skills/   agent skills copied into each devin workspace (embedded in the binary)
 internal/audit/                parses the COMMANDEXECUTE checks into one audit.sh (PASS/FAIL per rule)
-benchmarks/                    benchmark XML input
+benchmarks/<name>/             benchmark.xml + conflicts.yml + policy.yml per benchmark target
 benchmarks/common/             conflicts.yml + policy.yml shared across benchmarks
-benchmarks/<name>/             per-benchmark conflicts.yml + policy.yml (override common)
-fixes/                         generated fix scripts (output of genfix --mode fix)
-fails/                         generated scripts that break the rules (output of genfix --mode fail)
-audits/                        generated audit.sh (output of genaudit)
+internal/target/               resolves a benchmark NAME (e.g. ubuntu_22.04) to those paths;
+                               every command takes --benchmark <name>
+fixes/<name>/                  generated fix scripts (output of genfix --mode fix)
+fails/<name>/                  generated scripts that break the rules (output of genfix --mode fail)
+audits/<name>/                 generated audit.sh (output of genaudit)
 reports/                       downloaded logs (output of fetch)
 plan/                          remediation plan (output of plan)
 ```
@@ -69,8 +70,8 @@ go run . genfix --mode fail
 | `--prompt-file` | | Use this template instead of the built-in one for `--mode` |
 | `--agents` | `2` | Number of AI agents running in parallel |
 | `--model` | `swe-2-high` | Devin model (free); list with `devin models` |
-| `--benchmark` | `benchmarks/generated_benchmark.xml` | Input XML |
-| `--out` | `fixes` / `<mode>s` | Output folder (`fixes` for fix, `fails` for fail) |
+| `--benchmark` | `ubuntu_22.04` | Benchmark name; resolves to `benchmarks/<name>/benchmark.xml` |
+| `--out` | `fixes/<name>` / `<mode>s/<name>` | Output folder (`fixes` for fix, `fails` for fail) |
 | `--limit` | `0` (all) | Only process the first N rules |
 | `--only-audited` | `false` | Only rules with audit commands (198 of 300), so every script can be checked by `audit.sh` |
 | `--force` | `false` | Regenerate scripts that already exist |
@@ -133,8 +134,8 @@ go run . genaudit --out audits
 
 | Flag | Default | Description |
 |---|---|---|
-| `--benchmark` | `benchmarks/generated_benchmark.xml` | Input XML |
-| `--out` | `audits` | Output folder; the script is written to `<out>/audit.sh` |
+| `--benchmark` | `ubuntu_22.04` | Benchmark name; resolves to `benchmarks/<name>/benchmark.xml` |
+| `--out` | `audits/<name>` | Output folder; the script is written to `<out>/audit.sh` |
 
 No AI is involved. Each benchmark rule with a SOLUTION is read from the XML:
 
@@ -162,7 +163,7 @@ Inputs, in priority order:
 
 1. `--facts file.json`: what the server actually runs, e.g. `{"firewall.active_backend": "nftables"}`
    flips the plan to the nftables branch; `"conflict"` (several backends active) forces MANUAL.
-2. `benchmarks/<name>/policy.yml` (`--config`, default `benchmarks/ubuntu_22.04`):
+2. `benchmarks/<name>/policy.yml` (resolved from `--benchmark`, default `ubuntu_22.04`):
    site preferences, overriding `benchmarks/common/policy.yml` per key.
 3. `benchmarks/<name>/conflicts.yml`: which benchmark branches exclude each other
    (4.1 ufw vs 4.2 nftables vs 4.3 iptables), the deciding fact key and the default.

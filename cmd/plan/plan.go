@@ -13,6 +13,7 @@ import (
 
 	"go-scan-compliance/internal/benchmark"
 	"go-scan-compliance/internal/decide"
+	"go-scan-compliance/internal/target"
 )
 
 // Cmd is the plan subcommand; register it on the root command.
@@ -32,11 +33,10 @@ into --out. This command changes nothing on any server; it only plans.`,
 
 func init() {
 	f := Cmd.Flags()
-	f.String("benchmark", "benchmarks/generated_benchmark.xml", "Path to benchmark XML")
-	f.String("config", "benchmarks/ubuntu_22.04", "Benchmark config directory with conflicts.yml and policy.yml")
+	f.String("benchmark", "ubuntu_22.04", "Benchmark name; resolves xml/config under benchmarks/<name>/ and fixes/<name>/")
 	f.String("common", "benchmarks/common", "Shared config directory; the per-benchmark config overrides it")
 	f.String("facts", "", "Optional facts JSON file (flat key -> value map) from a server probe")
-	f.String("fixes", "fixes", "Directory of generated fix scripts, for reading STATUS lines")
+	f.String("fixes", "", "Directory of generated fix scripts, for reading STATUS lines (default: fixes/<benchmark>)")
 	f.String("out", "plan", "Output directory for plan.md and plan.json")
 }
 
@@ -81,6 +81,18 @@ func loadFacts(path string) (decide.Facts, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read facts %s: %w", path, err)
+	}
+	// Accept both the envelope written by the facts command
+	// ({"host": ..., "facts": {...}}) and a flat hand-written key->value map.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("parse facts %s: %w", path, err)
+	}
+	if env, ok := raw["facts"]; ok {
+		if err := json.Unmarshal(env, &facts); err != nil {
+			return nil, fmt.Errorf("parse facts envelope %s: %w", path, err)
+		}
+		return facts, nil
 	}
 	if err := json.Unmarshal(data, &facts); err != nil {
 		return nil, fmt.Errorf("parse facts %s: %w", path, err)
@@ -160,11 +172,17 @@ func writePlan(outDir, benchPath string, decisions []decide.Decision) (string, s
 
 func runPlan(cmd *cobra.Command, args []string) error {
 	flags := cmd.Flags()
-	benchPath, _ := flags.GetString("benchmark")
-	configDir, _ := flags.GetString("config")
+	benchName, _ := flags.GetString("benchmark")
 	commonDir, _ := flags.GetString("common")
 	factsPath, _ := flags.GetString("facts")
 	fixesDir, _ := flags.GetString("fixes")
+
+	paths := target.Resolve(benchName)
+	benchPath := paths.XML
+	configDir := paths.ConfigDir
+	if fixesDir == "" {
+		fixesDir = paths.FixesDir
+	}
 	outDir, _ := flags.GetString("out")
 
 	rules, err := benchmark.Load(benchPath)

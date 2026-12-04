@@ -14,6 +14,7 @@ import (
 	"go-scan-compliance/internal/audit"
 	"go-scan-compliance/internal/benchmark"
 	"go-scan-compliance/internal/remediation"
+	"go-scan-compliance/internal/target"
 	"go-scan-compliance/internal/workerpool"
 )
 
@@ -45,7 +46,7 @@ While generation is running you can scale the agent pool from the terminal:
 
 func init() {
 	f := Cmd.Flags()
-	f.String("benchmark", "benchmarks/generated_benchmark.xml", "Path to benchmark XML")
+	f.String("benchmark", "ubuntu_22.04", "Benchmark name; resolves to benchmarks/<name>/benchmark.xml")
 	f.String("mode", "fix", "Prompt mode: "+strings.Join(remediation.Modes(), ", "))
 	f.String("prompt-file", "", "Use this prompt template instead of the built-in one for --mode")
 	f.String("out", "", "Output directory (default: fixes for --mode fix, <mode>s otherwise)")
@@ -104,7 +105,8 @@ func validateUniqueRuleNumbers(rules []benchmark.Rule) error {
 
 func runGenfix(cmd *cobra.Command, args []string) error {
 	flags := cmd.Flags()
-	benchPath, _ := flags.GetString("benchmark")
+	benchName, _ := flags.GetString("benchmark")
+	benchPath := target.Resolve(benchName).XML
 	outDir, _ := flags.GetString("out")
 	mode, _ := flags.GetString("mode")
 	promptFile, _ := flags.GetString("prompt-file")
@@ -127,6 +129,7 @@ func runGenfix(cmd *cobra.Command, args []string) error {
 		if mode == "fix" {
 			outDir = "fixes"
 		}
+		outDir = filepath.Join(outDir, benchName)
 	}
 
 	rules, err := benchmark.Load(benchPath)
