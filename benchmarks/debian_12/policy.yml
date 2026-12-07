@@ -1,0 +1,11 @@
+# Site/business choices for the CIS Debian 12 benchmark, overriding
+# benchmarks/common/policy.yml per key. These override the defaults in
+# conflicts.yml but never override what a server actually runs (facts win).
+branch_preferences:
+  time-sync: systemd-timesyncd
+
+# Sections pinned to MANUAL: their rules never run automatically even when a
+# generated script exists. sshd is the classic case — one bad sshd_config
+# edit locks every ssh session out of the server, so humans harden ssh by
+# hand after verifying access through a second channel.
+manual_sections: ["5.1", "5.2"]

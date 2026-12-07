@@ -41,6 +41,11 @@ type Conflicts struct {
 // conflict group defaults.
 type Policy struct {
 	BranchPreferences map[string]string `yaml:"branch_preferences"`
+	// ManualSections are benchmark section ids whose rules are forced to
+	// MANUAL regardless of their generated scripts, e.g. sshd (5.1) where a
+	// mistake locks every ssh session out of the server. Humans fix those
+	// by hand instead.
+	ManualSections []string `yaml:"manual_sections"`
 }
 
 // Facts is a flat fact key -> value map as produced by a probe. Phase 1
@@ -139,12 +144,21 @@ func MergeConflicts(base, override *Conflicts) *Conflicts {
 
 // MergePolicy layers override on top of base per branch preference key.
 func MergePolicy(base, override *Policy) *Policy {
-	merged := &Policy{BranchPreferences: map[string]string{}}
+	merged := &Policy{BranchPreferences: map[string]string{}, ManualSections: append([]string{}, base.ManualSections...)}
 	for k, v := range base.BranchPreferences {
 		merged.BranchPreferences[k] = v
 	}
 	for k, v := range override.BranchPreferences {
 		merged.BranchPreferences[k] = v
+	}
+	seen := map[string]bool{}
+	for _, sec := range merged.ManualSections {
+		seen[sec] = true
+	}
+	for _, sec := range override.ManualSections {
+		if !seen[sec] {
+			merged.ManualSections = append(merged.ManualSections, sec)
+		}
 	}
 	return merged
 }
@@ -226,6 +240,22 @@ func Decide(rules []benchmark.Rule, tree *benchmark.Tree, conflicts *Conflicts, 
 	decisions := make([]Decision, 0, len(rules))
 	for _, rule := range rules {
 		d := Decision{Number: rule.Number, Title: rule.Title}
+
+		// Sections the policy pins to MANUAL win over everything else: no
+		// script, however well generated, may automate them.
+		forced := ""
+		for _, sec := range policy.ManualSections {
+			if tree.Under(rule.XID, sec) {
+				forced = sec
+				break
+			}
+		}
+		if forced != "" {
+			d.Status = Manual
+			d.Reason = fmt.Sprintf("section %s is pinned to MANUAL by policy", forced)
+			decisions = append(decisions, d)
+			continue
+		}
 
 		// Which conflict group branch, if any, does this rule sit under?
 		var member *membership

@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go-scan-compliance/cmd/apply"
 	"go-scan-compliance/cmd/facts"
 	"go-scan-compliance/cmd/fetch"
 	"go-scan-compliance/cmd/genaudit"
@@ -40,6 +41,7 @@ func init() {
 	rootCmd.AddCommand(scp.Cmd)
 	rootCmd.AddCommand(fetch.Cmd)
 	rootCmd.AddCommand(facts.Cmd)
+	rootCmd.AddCommand(apply.Cmd)
 }
 
 // Execute runs the root command. Call it from main().

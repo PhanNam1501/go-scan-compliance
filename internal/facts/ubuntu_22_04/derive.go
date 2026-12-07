@@ -60,12 +60,22 @@ func deriveFirewall(sections map[string]facts.Section, facts, errs map[string]st
 		switch {
 		case !ok:
 			errs[probe.fact] = probe.section + " probe missing"
-		case sec.RC == 0:
-			facts[probe.fact] = "true"
 		case sec.RC == 1:
-			facts[probe.fact] = "false" // dpkg rc=1 = package không cài — hợp lệ
-		default:
+			facts[probe.fact] = "false" // package chưa từng cài
+		case sec.RC != 0:
 			errs[probe.fact] = fmt.Sprintf("dpkg-query unexpected rc=%d", sec.RC)
+		default:
+			// rc=0 alone is NOT proof of installation: a removed-but-not-purged
+			// package still returns rc=0 with status "deinstall ok config-files"
+			// and an empty version. Only the Status field tells the truth.
+			switch status := strings.TrimSpace(sec.Output); {
+			case strings.Contains(status, "install ok installed"):
+				facts[probe.fact] = "true"
+			case strings.Contains(status, "deinstall"), strings.Contains(status, "not-installed"):
+				facts[probe.fact] = "false"
+			default:
+				errs[probe.fact] = "unrecognized dpkg status: " + status
+			}
 		}
 	}
 
@@ -100,6 +110,21 @@ func deriveFirewall(sections map[string]facts.Section, facts, errs map[string]st
 			facts["firewall.nft.active"] = "false"
 		default:
 			errs["firewall.nft.active"] = "unrecognized is-active output: " + out
+		}
+	}
+
+	// suy luận an toàn: package không cài thì chắc chắn không active,
+	// kể cả khi probe trạng thái service không chạy được (binary thiếu)
+	if facts["firewall.ufw.installed"] == "false" {
+		if _, ok := facts["firewall.ufw.active"]; !ok {
+			delete(errs, "firewall.ufw.active")
+			facts["firewall.ufw.active"] = "false"
+		}
+	}
+	if facts["firewall.nft.installed"] == "false" {
+		if _, ok := facts["firewall.nft.active"]; !ok {
+			delete(errs, "firewall.nft.active")
+			facts["firewall.nft.active"] = "false"
 		}
 	}
 

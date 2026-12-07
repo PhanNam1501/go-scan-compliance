@@ -20,9 +20,9 @@ probe os-release cat /etc/os-release
 probe virt systemd-detect-virt
 
 # --- firewall backends ---
-probe ufw-installed dpkg-query -W ufw
+probe ufw-installed dpkg-query -W -f=${Status} ufw
 probe ufw-status ufw status
-probe nft-installed dpkg-query -W nftables
+probe nft-installed dpkg-query -W -f=${Status} nftables
 probe nft-active systemctl is-active nftables
 probe nft-ruleset nft list ruleset
 probe iptables-save iptables-save

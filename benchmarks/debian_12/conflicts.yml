@@ -1,0 +1,19 @@
+# Mutually exclusive benchmark branches, written by hand from the CIS
+# Debian 12 benchmark structure. The plan command resolves each group to
+# exactly one branch and skips the rules of the losing branches.
+#
+# Note: unlike Ubuntu 22.04, the Debian 12 firewall section (4.x) has only
+# the ufw branch, so there is no firewall-backend group here.
+conflict_groups:
+  - name: time-sync
+    branches:
+      - id: "2.3.2"
+        label: systemd-timesyncd
+      - id: "2.3.3"
+        label: chrony
+    # fact key a server probe fills with the running time sync daemon:
+    # systemd-timesyncd / chrony / none / conflict (both active, forces MANUAL)
+    fact: timesync.backend
+    # used when the server runs neither and policy.yml has no preference;
+    # systemd-timesyncd is the Debian default
+    default: systemd-timesyncd

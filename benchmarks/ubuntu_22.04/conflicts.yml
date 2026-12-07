@@ -18,3 +18,15 @@ conflict_groups:
     fact: firewall.active_backend
     # used when the server has no firewall yet and policy.yml has no preference
     default: ufw
+
+  # CIS 2.3.1.1 requires a SINGLE time synchronization daemon: the
+  # systemd-timesyncd branch (2.3.2) and the chrony branch (2.3.3)
+  # exclude each other.
+  - name: time-sync
+    branches:
+      - id: "2.3.2"
+        label: systemd-timesyncd
+      - id: "2.3.3"
+        label: chrony
+    fact: timesync.backend
+    default: systemd-timesyncd

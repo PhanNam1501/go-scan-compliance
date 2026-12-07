@@ -40,10 +40,16 @@ func init() {
 	f.String("out", "plan", "Output directory for plan.md and plan.json")
 }
 
-// scriptStatuses scans the fixes directory and maps rule number -> STATUS line
+// scriptInfo is what plan knows about one generated script.
+type scriptInfo struct {
+	Status   string
+	Filename string
+}
+
+// scriptStatuses scans the fixes directory and maps rule number -> script info
 // by reading the second line of every <number>_<title>.sh script.
-func scriptStatuses(fixesDir string) (map[string]string, error) {
-	statuses := map[string]string{}
+func scriptStatuses(fixesDir string) (map[string]scriptInfo, error) {
+	statuses := map[string]scriptInfo{}
 	entries, err := os.ReadDir(fixesDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -65,7 +71,10 @@ func scriptStatuses(fixesDir string) (map[string]string, error) {
 		for _, line := range lines {
 			line = strings.TrimSpace(line)
 			if strings.HasPrefix(line, "# STATUS:") {
-				statuses[number] = strings.TrimSpace(strings.TrimPrefix(line, "# STATUS:"))
+				statuses[number] = scriptInfo{
+					Status:   strings.TrimSpace(strings.TrimPrefix(line, "# STATUS:")),
+					Filename: name,
+				}
 				break
 			}
 		}
@@ -170,6 +179,8 @@ func writePlan(outDir, benchPath string, decisions []decide.Decision) (string, s
 	return jsonPath, mdPath, nil
 }
 
+
+
 func runPlan(cmd *cobra.Command, args []string) error {
 	flags := cmd.Flags()
 	benchName, _ := flags.GetString("benchmark")
@@ -224,7 +235,7 @@ func runPlan(cmd *cobra.Command, args []string) error {
 	}
 
 	decisions, err := decide.Decide(rules, tree, conflicts, policy, facts, func(number string) string {
-		return statuses[number]
+		return statuses[number].Status
 	})
 	if err != nil {
 		return err
@@ -234,6 +245,11 @@ func runPlan(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	applyPath, err := writeApplyScript(outDir, benchName, decisions, statuses)
+	if err != nil {
+		return err
+	}
+	log.Printf("executable plan: %s", applyPath)
 
 	counts := map[string]int{}
 	for _, d := range decisions {

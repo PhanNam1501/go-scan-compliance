@@ -3,3 +3,14 @@
 # conflicts.yml but never override what a server actually runs (facts win).
 branch_preferences:
   firewall-backend: ufw
+  time-sync: systemd-timesyncd
+
+# Sections pinned to MANUAL: their rules never run automatically even when a
+# generated script exists. sshd is the classic case — one bad sshd_config
+# edit locks every ssh session out of the server, so humans harden ssh by
+# hand after verifying access through a second channel. Section 5.2 (sudo)
+# is just as dangerous to automation: rule 5.2.4 strips NOPASSWD, which kills
+# the very sudo channel apply depends on.
+manual_sections:
+  - "5.1"
+  - "5.2"

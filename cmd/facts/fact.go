@@ -14,6 +14,7 @@ import (
 
 	"go-scan-compliance/cmd/ssh"
 	"go-scan-compliance/internal/facts"
+	debian12 "go-scan-compliance/internal/facts/debian_12"
 	ubuntu2204 "go-scan-compliance/internal/facts/ubuntu_22_04"
 )
 
@@ -44,8 +45,10 @@ func selectTarget(benchmark string) (target, error) {
 	switch benchmark {
 	case "ubuntu_22.04":
 		return target{probeScript: ubuntu2204.ProbeScript, derive: ubuntu2204.Derive}, nil
+	case "debian_12":
+		return target{probeScript: debian12.ProbeScript, derive: debian12.Derive}, nil
 	default:
-		return target{}, fmt.Errorf("unsupported benchmark %q (supported: ubuntu_22.04)", benchmark)
+		return target{}, fmt.Errorf("unsupported benchmark %q (supported: ubuntu_22.04, debian_12)", benchmark)
 	}
 }
 
