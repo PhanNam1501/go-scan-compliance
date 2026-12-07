@@ -126,10 +126,13 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("marshal facts: %w", err)
 	}
 
-	if err := os.MkdirAll("facts", 0o755); err != nil {
+	// facts are namespaced per benchmark like fixes/ and audits/: a host
+	// scanned for two benchmarks must not mix its envelopes in one pile.
+	dir := "facts/" + benchmark
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create facts dir: %w", err)
 	}
-	base := fmt.Sprintf("facts/%s_%s", host, now.Format("20060102-150405"))
+	base := fmt.Sprintf("%s/%s_%s", dir, host, now.Format("20060102-150405"))
 
 	// raw probe output goes alongside the json: evidence for debugging
 	// derive without re-probing the server.
